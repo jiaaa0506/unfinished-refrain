@@ -39616,7 +39616,25 @@ void main() {
       return this;
     }
     _initRenderer() {
-      const r = new WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance", alpha: false, preserveDrawingBuffer: true, stencil: false });
+      let r = null, lastErr = null;
+      const attempts = [
+        { antialias: true, alpha: false, preserveDrawingBuffer: true, stencil: false, powerPreference: "default" },
+        { antialias: true, alpha: false, preserveDrawingBuffer: false, stencil: false, powerPreference: "low-power" },
+        { antialias: false, alpha: false, preserveDrawingBuffer: false, stencil: false, depth: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: false }
+      ];
+      for (const opts of attempts) {
+        try {
+          r = new WebGLRenderer(Object.assign({ canvas: this.canvas }, opts));
+          break;
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      if (!r) {
+        throw new Error("WEBGL_UNAVAILABLE: " + (lastErr && lastErr.message ? lastErr.message : "\u8FD9\u4E2A\u6D4F\u89C8\u5668/\u663E\u5361\u6CA1\u6709\u53EF\u7528\u7684 WebGL"));
+      }
+      this.renderer = r;
+      this.lowEndRenderer = !!r && !r.capabilities.isWebGL2;
       r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
       r.setSize(this.width, this.height, false);
       r.outputColorSpace = SRGBColorSpace;
@@ -41240,6 +41258,11 @@ void main() {
       this.bloomPass = new UnrealBloomPass(size, 0.4, 0.66, 0.86);
       this.composer.addPass(this.bloomPass);
       this.composer.addPass(new OutputPass());
+      const glOk = this.renderer && this.renderer.capabilities && this.renderer.capabilities.isWebGL2;
+      if (!glOk) {
+        this.composer = null;
+        this.lowEndRenderer = true;
+      }
     }
     _buildTrain() {
       const loco = this.models.locomotive;
@@ -45664,8 +45687,15 @@ void main() {
       const box = $2("loader-error");
       if (!box) return;
       box.classList.remove("hidden");
-      box.innerHTML = "\u6708\u53F0\u6682\u65F6\u88AB\u96FE\u6C14\u906E\u4F4F\u4E86\u3002<br>\u8BF7\u786E\u8BA4\u6B63\u5728\u901A\u8FC7\u672C\u5730\u670D\u52A1\u5668\u8BBF\u95EE\uFF08\u6216\u76F4\u63A5\u6253\u5F00\u72EC\u7ACB\u7248 HTML\uFF09\uFF0C\u5E76\u5237\u65B0\u91CD\u8BD5\u3002<br><small style='opacity:.7'>" + esc(err && err.message ? err.message : String(err)) + "</small>";
-      $2("loader-status").textContent = "\u95E8\u6CA1\u6709\u6253\u5F00";
+      const raw = err && err.message ? err.message : String(err);
+      const isGL = /WEBGL_UNAVAILABLE|Error creating WebGL context|WebGL/i.test(raw);
+      if (isGL) {
+        box.innerHTML = "\u8FD9\u53F0\u8BBE\u5907\u7684\u6D4F\u89C8\u5668\u73B0\u5728\u6CA1\u6709\u53EF\u7528\u7684 WebGL\uFF083D \u663E\u5361\u52A0\u901F\uFF09\u3002<br>\u53EF\u4EE5\u8BD5\u8BD5\uFF1A\u2460 \u7528\u6700\u65B0\u7248 Chrome / Edge / Safari \u6253\u5F00\u540C\u4E00\u4E2A\u7F51\u5740\uFF1B\u2461 \u5728\u6D4F\u89C8\u5668\u8BBE\u7F6E\u91CC\u6253\u5F00\u300C\u786C\u4EF6\u52A0\u901F / \u56FE\u5F62\u52A0\u901F\u300D\u540E\u91CD\u542F\u6D4F\u89C8\u5668\uFF1B\u2462 \u6362\u4E00\u53F0\u7535\u8111\u3001\u624B\u673A\uFF0C\u6216\u8FDE\u63A5\u7535\u6E90\u540E\u91CD\u8BD5\u3002<br><small style='opacity:.7'>\u6E38\u620F\u65E0\u9700\u767B\u5F55\u4E0E\u4E0B\u8F7D\uFF1B\u6545\u969C\u4EE3\u7801\uFF1A" + esc(raw) + "</small>";
+        $2("loader-status").textContent = "\u8FD9\u53F0\u8BBE\u5907\u65E0\u6CD5\u542F\u52A8 3D \u753B\u9762";
+      } else {
+        box.innerHTML = "\u6708\u53F0\u6682\u65F6\u88AB\u96FE\u6C14\u906E\u4F4F\u4E86\u3002<br>\u8BF7\u786E\u8BA4\u7F51\u7EDC\u6B63\u5E38\uFF08GitHub Pages \u7F51\u5740\u6216\u72EC\u7ACB\u7248 HTML\uFF09\uFF0C\u5E76\u5237\u65B0\u91CD\u8BD5\u3002<br><small style='opacity:.7'>" + esc(raw) + "</small>";
+        $2("loader-status").textContent = "\u95E8\u6CA1\u6709\u6253\u5F00";
+      }
     }
     // ------------------------------------------------------------ dynamic UI setup
     initDynamicUI() {
